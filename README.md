@@ -1,13 +1,26 @@
-# Galactic Commander
+# Galactic Commander (Expo Go)
 
-Mobile-first text strategy game prototype (HTML, CSS, JavaScript).
+Mobile-first sci-fi text strategy prototype built for Expo Go (React Native + Expo).
 
 ## Run locally
 
-Open `index.html` in a modern browser, or serve the folder:
+1. Install dependencies:
 
 ```bash
-python3 -m http.server 8080
+npm install
 ```
 
-Then visit http://localhost:8080
+2. Start Expo with tunnel:
+
+```bash
+npx expo start --tunnel
+```
+
+3. Open Expo Go on your phone and scan the QR code.
+
+The tunnel URL appears in the terminal output after Expo starts.
+
+## Notes
+
+- Core gameplay is in `App.js`
+- Previous web prototype files (`index.html`, `style.css`, `app.js`) remain in the repo as reference
