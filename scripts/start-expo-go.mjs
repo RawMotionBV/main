@@ -6,6 +6,7 @@
  */
 import { spawn } from "node:child_process";
 import crypto from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
@@ -14,10 +15,29 @@ const require = createRequire(import.meta.url);
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const PORT = Number(process.env.EXPO_PORT || 8081);
-const EXPO_SHARED_NGROK_TOKEN = "5W1bR67GNbWcXqmxZzBG1_56GezNeaX6sSRvn8npeQ8";
 
-function sleep(ms) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
+loadEnvFile();
+
+function loadEnvFile() {
+  const envPath = path.join(ROOT, ".env");
+  if (!existsSync(envPath)) return;
+  for (const line of readFileSync(envPath, "utf8").split("\n")) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith("#")) continue;
+    const eq = trimmed.indexOf("=");
+    if (eq === -1) continue;
+    const key = trimmed.slice(0, eq).trim();
+    let value = trimmed.slice(eq + 1).trim();
+    if (
+      (value.startsWith('"') && value.endsWith('"')) ||
+      (value.startsWith("'") && value.endsWith("'"))
+    ) {
+      value = value.slice(1, -1);
+    }
+    if (process.env[key] === undefined) {
+      process.env[key] = value;
+    }
+  }
 }
 
 function waitForMetro(child) {
@@ -122,23 +142,31 @@ function startLocalTunnel(port) {
 }
 
 async function startNgrokTunnel(port) {
-  const ngrok = require("@expo/ngrok");
-  const token = process.env.NGROK_AUTHTOKEN || EXPO_SHARED_NGROK_TOKEN;
-  const random = crypto.randomBytes(5).toString("base64url").replace(/^_+/g, "");
-  const hostname = `${random}-anonymous-${port}.exp.direct`;
+  const token = process.env.NGROK_AUTHTOKEN;
+  if (!token) {
+    throw new Error(
+      "NGROK_AUTHTOKEN ontbreekt. Kopieer .env.example naar .env en plak je token van https://dashboard.ngrok.com/get-started/your-authtoken"
+    );
+  }
 
-  const httpsUrl = await ngrok.connect({
+  const ngrok = require("@expo/ngrok");
+  const connectOptions = {
     port,
     authtoken: token,
-    hostname,
     onLogEvent: (msg) => {
-      if (msg.includes("ERR_NGROK_108") || msg.includes("failed to auth")) {
-        console.error("\nNgrok tunnel failed (shared Expo token may be saturated).");
-        console.error("Set your own free token: https://dashboard.ngrok.com/get-started/your-authtoken");
-        console.error("Then run: NGROK_AUTHTOKEN=your_token npm run start:go\n");
+      if (msg.includes("failed to auth") || msg.includes("ERR_NGROK")) {
+        console.error("\nNgrok-auth mislukt. Controleer NGROK_AUTHTOKEN in .env\n");
       }
     },
-  });
+  };
+
+  // exp.direct werkt alleen met Expo's gedeelde ngrok; eigen accounts krijgen een *.ngrok-free.app URL.
+  if (process.env.NGROK_USE_EXPO_HOST === "1") {
+    const random = crypto.randomBytes(5).toString("base64url").replace(/^_+/g, "");
+    connectOptions.hostname = `${random}-anonymous-${port}.exp.direct`;
+  }
+
+  const httpsUrl = await ngrok.connect(connectOptions);
 
   return {
     httpsUrl,
@@ -147,8 +175,14 @@ async function startNgrokTunnel(port) {
   };
 }
 
+function useNgrok() {
+  if (process.env.TUNNEL_PROVIDER === "localtunnel") return false;
+  if (process.env.TUNNEL_PROVIDER === "ngrok" || process.env.NGROK_AUTHTOKEN) return true;
+  return false;
+}
+
 async function openPublicTunnel(port) {
-  if (process.env.TUNNEL_PROVIDER === "ngrok" || process.env.NGROK_AUTHTOKEN) {
+  if (useNgrok()) {
     return startNgrokTunnel(port);
   }
   const lt = await startLocalTunnel(port);

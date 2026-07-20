@@ -2,33 +2,50 @@
 
 Mobile-first sci-fi text strategy prototype for **Expo Go**.
 
-## Expo Go — clickable link
+## Expo Go met eigen ngrok (aanbevolen)
 
-1. Install dependencies:
+1. Maak een gratis ngrok-account en kopieer je **Authtoken**:  
+   https://dashboard.ngrok.com/get-started/your-authtoken
+
+2. Zet je token in `.env` (niet committen):
+
+```bash
+cp .env.example .env
+# Bewerk .env en plak: NGROK_AUTHTOKEN=jouw_token_hier
+```
+
+3. Installeer en start:
 
 ```bash
 npm install
-```
-
-2. Start public tunnel + Metro:
-
-```bash
 npm run start:go
 ```
 
-3. Open the printed link on your phone (format):
+4. Open op je telefoon de link die in de terminal staat:
 
-`https://expo.dev/go?url=exp%3A%2F%2F...`
+`https://expo.dev/go?url=...`
 
-That link opens **Expo Go** and loads the game.
+Die opent **Expo Go** met Galactic Commander.
 
-### Optional: ngrok (more stable than localtunnel)
+Je kunt het token ook eenmalig via de shell zetten:
 
 ```bash
-NGROK_AUTHTOKEN=your_token npm run start:go
+NGROK_AUTHTOKEN=jouw_token npm run start:go
 ```
 
-Get a free token at https://dashboard.ngrok.com/get-started/your-authtoken
+Of expliciet ngrok forceren (vereist token in `.env` of env):
+
+```bash
+npm run start:go:ngrok
+```
+
+### Zonder ngrok (fallback)
+
+Als `NGROK_AUTHTOKEN` niet gezet is, gebruikt `npm run start:go` **localtunnel** (`*.loca.lt`). Dat werkt, maar is minder stabiel dan eigen ngrok.
+
+```bash
+TUNNEL_PROVIDER=localtunnel npm run start:go
+```
 
 ## Notes
 

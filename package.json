@@ -6,6 +6,7 @@
   "scripts": {
     "start": "expo start",
     "start:go": "node scripts/start-expo-go.mjs",
+    "start:go:ngrok": "TUNNEL_PROVIDER=ngrok node scripts/start-expo-go.mjs",
     "android": "expo start --android",
     "ios": "expo start --ios",
     "web": "expo start --web"
