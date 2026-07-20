@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#0a0e14" />
+  <title>Galactic Commander</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app" id="app">
+    <header class="command-header" aria-label="Command status">
+      <div class="command-header__brand">
+        <span class="command-header__sigil" aria-hidden="true">◈</span>
+        <div>
+          <p class="command-header__eyebrow">Deep Space Operations</p>
+          <h1 class="command-header__title">Galactic Commander</h1>
+        </div>
+      </div>
+      <p class="command-header__status" id="command-status">Sector stable · Awaiting orders</p>
+    </header>
+
+    <section class="resource-hud" aria-label="Resources">
+      <div class="resource-hud__grid" id="resource-hud"></div>
+    </section>
+
+    <main class="main-content" id="main-content"></main>
+
+    <nav class="tab-nav" aria-label="Primary navigation">
+      <button type="button" class="tab-nav__btn is-active" data-tab="command" aria-current="page">
+        <span class="tab-nav__icon" aria-hidden="true">⌂</span>
+        <span>Command</span>
+      </button>
+      <button type="button" class="tab-nav__btn" data-tab="missions">
+        <span class="tab-nav__icon" aria-hidden="true">◎</span>
+        <span>Missions</span>
+      </button>
+      <button type="button" class="tab-nav__btn" data-tab="mining">
+        <span class="tab-nav__icon" aria-hidden="true">⛏</span>
+        <span>Mining</span>
+      </button>
+      <button type="button" class="tab-nav__btn" data-tab="fleet">
+        <span class="tab-nav__icon" aria-hidden="true">✦</span>
+        <span>Fleet</span>
+      </button>
+      <button type="button" class="tab-nav__btn" data-tab="log">
+        <span class="tab-nav__icon" aria-hidden="true">≡</span>
+        <span>Log</span>
+      </button>
+    </nav>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>
