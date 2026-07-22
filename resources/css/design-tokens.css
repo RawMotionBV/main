@@ -1,0 +1,35 @@
+/**
+ * Galactic Commander — design tokens
+ * Naval command-center palette, typography stacks, elevation, radius.
+ * Consumed by Tailwind (tailwind.config.js) and component CSS (var(--gc-*)).
+ */
+@layer base {
+    :root {
+        --gc-color-bg: #0f1318;
+        --gc-color-s1: #151b22;
+        --gc-color-s2: #1b2430;
+        --gc-color-s3: #243041;
+        --gc-color-border: #2f3c4f;
+
+        --gc-color-text: #dbe4ee;
+        --gc-color-text-secondary: #93a4b8;
+        --gc-color-text-muted: #64748b;
+
+        --gc-color-accent: #35c2d1;
+        --gc-color-accent-hover: #59d6e3;
+        --gc-color-success: #5cbf7a;
+        --gc-color-warning: #e3a94b;
+        --gc-color-danger: #d96a6a;
+
+        --gc-radius-sm: 4px;
+        --gc-radius: 5px;
+        --gc-radius-md: 6px;
+
+        --gc-shadow-panel: 0 1px 0 rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+        --gc-shadow-inset: inset 0 1px 0 rgba(255, 255, 255, 0.045);
+        --gc-shadow-accent: 0 0 0 1px rgba(53, 194, 209, 0.25), 0 0 12px rgba(53, 194, 209, 0.08);
+
+        --gc-font-body: 'Inter', ui-sans-serif, system-ui, sans-serif;
+        --gc-font-tactical: 'Rajdhani', ui-sans-serif, system-ui, sans-serif;
+    }
+}

@@ -1,0 +1,254 @@
+<?php
+
+namespace App\Services\Combat;
+
+use App\Enums\FleetStrikeCombatOutcome;
+use App\Enums\FleetStrikeStatus;
+use App\Enums\ShipStatus;
+use App\Models\FleetStrike;
+use App\Models\GameRound;
+use App\Models\RoundPlanetAssignment;
+use App\Models\Ship;
+use App\Models\User;
+use App\Services\Economy\ResourceLedgerService;
+use App\Services\War\BattleResolutionService;
+use App\Support\CombatPower;
+use App\Support\GalacticSettings;
+use App\Support\ResourceMap;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+
+final class FleetStrikeCombatResolutionService
+{
+    public function __construct(
+        private FleetStrikeCombatCalculator $calculator,
+        private BattleResolutionService $battleResolution,
+        private FleetStrikeQueueService $strikeQueue,
+        private FleetSupportCombatIntegrationService $supportIntegration,
+        private ResourceLedgerService $ledger,
+    ) {}
+
+    public function resolveByStrikeId(int $fleetStrikeId): ?FleetStrike
+    {
+        $strike = FleetStrike::query()->find($fleetStrikeId);
+        if ($strike === null) {
+            return null;
+        }
+
+        return $this->resolve($strike);
+    }
+
+    public function resolve(FleetStrike $strike): ?FleetStrike
+    {
+        $survivorCount = 0;
+
+        $locked = DB::transaction(function () use ($strike, &$survivorCount): FleetStrike {
+            /** @var FleetStrike $locked */
+            $locked = FleetStrike::query()->whereKey($strike->id)->lockForUpdate()->firstOrFail();
+
+            if ($locked->combat_resolved_at !== null) {
+                return $locked;
+            }
+
+            if (! in_array($locked->status, [
+                FleetStrikeStatus::EngagementReady,
+                FleetStrikeStatus::Arrived,
+                FleetStrikeStatus::Resolving,
+            ], true)) {
+                return $locked;
+            }
+
+            $locked->update(['status' => FleetStrikeStatus::Resolving]);
+
+            $attacker = User::query()->findOrFail($locked->user_id);
+            $defender = User::query()->findOrFail($locked->target_user_id);
+            $round = GameRound::query()->findOrFail($locked->game_round_id);
+
+            $attackerShips = Ship::query()
+                ->whereIn('id', $locked->ship_ids ?? [])
+                ->where('status', ShipStatus::Deployed)
+                ->orderBy('id')
+                ->get();
+
+            if ($attackerShips->isEmpty()) {
+                $locked->update([
+                    'status' => FleetStrikeStatus::Failed,
+                    'combat_outcome' => FleetStrikeCombatOutcome::Loss->value,
+                    'combat_resolved_at' => now(),
+                    'result_payload' => ['error' => 'no_deployed_ships'],
+                ]);
+
+                return $locked->fresh();
+            }
+
+            $defenderShips = Ship::query()
+                ->where('user_id', $defender->id)
+                ->where('planet_id', $locked->target_planet_id)
+                ->whereIn('status', [ShipStatus::Idle, ShipStatus::Active])
+                ->orderBy('id')
+                ->get();
+
+            $reinforcementMerge = $this->supportIntegration->mergeReinforcements($locked, $defender, $defenderShips);
+            $defenderShips = $reinforcementMerge['defender_ships'];
+
+            $computed = $this->calculator->compute($attacker, $defender, $attackerShips, $defenderShips);
+
+            $attackerLosses = $this->applyShipLosses($attackerShips, $computed['attacker_loss_fraction']);
+            $defenderLosses = $this->applyShipLosses($defenderShips, $computed['defender_loss_fraction']);
+
+            $loot = [];
+            if ($computed['loot_allowed']) {
+                $loot = $this->transferLoot($attacker, $defender, $round);
+            }
+
+            $planetDamageResult = $this->applyPlanetDamage($locked, (int) $computed['planet_damage']);
+
+            $survivorIds = $attackerShips->pluck('id')->diff($attackerLosses)->values()->all();
+            $survivorCount = count($survivorIds);
+
+            $payload = [
+                'outcome' => $computed['outcome']->value,
+                'attacker_power' => $computed['attacker_power'],
+                'defender_power' => $computed['defender_power'],
+                'attacker_roll' => $computed['attacker_roll'],
+                'defender_roll' => $computed['defender_roll'],
+                'attacker_ships_lost' => count($attackerLosses),
+                'defender_ships_lost' => count($defenderLosses),
+                'attacker_survivor_ids' => $survivorIds,
+                'loot' => $loot,
+                'planet_damage' => $planetDamageResult,
+                'target_planet_id' => $locked->target_planet_id,
+                'origin_planet_id' => $locked->origin_planet_id,
+                'fleet_id' => $locked->fleet_id,
+                'reinforcements' => $reinforcementMerge['contributions'],
+                'interceptions' => $this->supportIntegration->interceptionLog($locked->fresh()),
+            ];
+
+            $battle = $locked->battle;
+            if ($battle !== null) {
+                $this->battleResolution->resolveFleetStrike(
+                    $battle,
+                    $computed['attacker_power'],
+                    $computed['defender_power'],
+                    $computed['attacker_roll'],
+                    $computed['defender_roll'],
+                    $computed['outcome'],
+                    $payload,
+                );
+            }
+
+            $nextStatus = $survivorCount === 0 ? FleetStrikeStatus::Returned : FleetStrikeStatus::Resolved;
+
+            $locked->update([
+                'status' => $nextStatus,
+                'combat_outcome' => $computed['outcome']->value,
+                'combat_resolved_at' => now(),
+                'result_payload' => $payload,
+                'ship_ids' => $survivorIds,
+                'ship_count' => $survivorCount,
+            ]);
+
+            return $locked->fresh();
+        });
+
+        if ($locked->combat_resolved_at !== null && $survivorCount > 0 && $locked->return_timed_queue_item_id === null) {
+            $this->strikeQueue->scheduleReturnTransit($locked, $survivorCount);
+            $locked = $locked->fresh();
+        }
+
+        $this->supportIntegration->finalizeSupportAfterBattle($locked);
+
+        return $locked;
+    }
+
+    /**
+     * @param  Collection<int, Ship>  $ships
+     * @return list<int>
+     */
+    private function applyShipLosses(Collection $ships, float $fraction): array
+    {
+        if ($ships->isEmpty() || $fraction <= 0) {
+            return [];
+        }
+
+        $lossCount = min($ships->count(), max(0, (int) floor($ships->count() * $fraction)));
+        if ($lossCount === 0 && $fraction > 0 && $ships->count() > 0) {
+            $lossCount = 1;
+        }
+
+        $lostIds = $ships->take($lossCount)->pluck('id')->all();
+        Ship::query()->whereIn('id', $lostIds)->delete();
+
+        return $lostIds;
+    }
+
+    /**
+     * @return array<string, int>
+     */
+    private function transferLoot(User $attacker, User $defender, GameRound $round): array
+    {
+        $percent = (float) GalacticSettings::get(
+            'fleet_strike.loot_wallet_percent',
+            config('galactic.war.fleet_strike.loot_wallet_percent', 0.05),
+        );
+        $caps = config('galactic.war.fleet_strike.loot_caps', [
+            'iron' => 500,
+            'electricity' => 500,
+            'credits' => 200,
+        ]);
+
+        $defenderWallet = $this->ledger->sync($defender, $round);
+        $amounts = [];
+
+        foreach (ResourceMap::fieldMap() as $resourceKey => $field) {
+            $available = (int) ($defenderWallet->{$field} ?? 0);
+            $take = (int) floor($available * $percent);
+            $cap = (int) ($caps[$resourceKey] ?? 0);
+            if ($cap > 0) {
+                $take = min($take, $cap);
+            }
+            if ($take > 0) {
+                $amounts[$resourceKey] = $take;
+            }
+        }
+
+        if ($amounts === []) {
+            return [];
+        }
+
+        $this->ledger->deduct($defender, $round, $amounts);
+        $this->ledger->credit($attacker, $round, $amounts);
+
+        return $amounts;
+    }
+
+    /**
+     * @return array{applied: int, defense_integrity: int}
+     */
+    private function applyPlanetDamage(FleetStrike $strike, int $damage): array
+    {
+        if ($damage <= 0) {
+            return ['applied' => 0, 'defense_integrity' => 100];
+        }
+
+        $assignment = RoundPlanetAssignment::query()
+            ->where('user_id', $strike->target_user_id)
+            ->where('planet_id', $strike->target_planet_id)
+            ->where('game_round_id', $strike->game_round_id)
+            ->lockForUpdate()
+            ->first();
+
+        if ($assignment === null) {
+            return ['applied' => 0, 'defense_integrity' => 0];
+        }
+
+        $meta = is_array($assignment->meta) ? $assignment->meta : [];
+        $integrity = (int) ($meta['defense_integrity'] ?? 100);
+        $next = max(0, $integrity - $damage);
+        $meta['defense_integrity'] = $next;
+        $meta['last_strike_damage_at'] = now()->toIso8601String();
+        $assignment->update(['meta' => $meta]);
+
+        return ['applied' => $damage, 'defense_integrity' => $next];
+    }
+}
