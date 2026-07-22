@@ -161,6 +161,15 @@ test('legacy cost keys normalize to canonical resources', function () {
         ->and($normalized[ResourceMap::IRON])->toBe(5);
 });
 
+test('legacy aliases mirror canonical mission rewards without double counting', function () {
+    $withLegacy = ResourceMap::withLegacyAliases(['credits' => 40, 'crystal' => 8, 'iron' => 12, 'gas' => 3]);
+
+    expect($withLegacy['credits'])->toBe(40)
+        ->and($withLegacy['crystal'])->toBe(8)
+        ->and(ResourceMap::normalizeAmounts($withLegacy)[ResourceMap::ELECTRICITY])->toBe(40)
+        ->and(ResourceMap::normalizeAmounts($withLegacy)[ResourceMap::IRIDIUM])->toBe(8);
+});
+
 function activeRound(): GameRound
 {
     return GameRound::query()->create([

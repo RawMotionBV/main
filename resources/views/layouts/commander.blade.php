@@ -23,7 +23,7 @@
 
             <div class="gc-shell-main flex flex-col flex-1 min-w-0">
                 @auth
-                    <x-commander-hud-stack />
+                    <x-commander-hud-stack :telemetry="$commanderResourceTelemetry ?? []" />
                 @endauth
 
                 @auth

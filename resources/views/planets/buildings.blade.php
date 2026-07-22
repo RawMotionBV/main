@@ -30,6 +30,34 @@
 
         <x-planet-defense-panel :defense="$defense" />
 
+        <section class="gc-panel gc-panel-compact" aria-label="{{ __('Storage capacity') }}">
+            <div class="flex flex-wrap items-baseline justify-between gap-2 mb-2">
+                <h2 class="font-tactical text-lg text-gc-accent">{{ __('Storage capacity') }}</h2>
+                @if ($siloBuilding)
+                    <p class="font-mono text-[10px] uppercase tracking-wide text-gc-cyan">
+                        {{ __('Resource Silo · Level :lvl', ['lvl' => $siloBuilding->level]) }}
+                    </p>
+                @else
+                    <p class="font-mono text-[10px] uppercase tracking-wide text-gc-muted">
+                        {{ __('Build a Resource Silo to expand caps') }}
+                    </p>
+                @endif
+            </div>
+            <p class="text-xs text-gc-muted mb-3">
+                {{ __('Stores are per commander this round. Gains clamp at max — excess production and rewards are lost. Spending is never blocked by storage.') }}
+            </p>
+            <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+                @foreach (\App\Support\ResourceMap::keys() as $resourceKey)
+                    <div class="rounded-gc border border-gc-border/70 bg-gc-s3/60 px-2.5 py-2 min-w-0">
+                        <p class="font-tactical text-[9px] uppercase tracking-wider text-gc-muted truncate">
+                            {{ \App\Support\ResourceMap::label($resourceKey) }}
+                        </p>
+                        <p class="gc-data text-sm text-gc-text">{{ number_format((int) ($storageCaps[$resourceKey] ?? 0)) }}</p>
+                    </div>
+                @endforeach
+            </div>
+        </section>
+
         <section>
             <h2 class="font-tactical text-lg text-gc-accent mb-3">{{ __('Building slots') }}</h2>
             <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">

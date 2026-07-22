@@ -29,8 +29,8 @@ return new class extends Migration
             $table->json('meta')->nullable();
             $table->timestamps();
 
-            $table->unique(['round_planet_assignment_id', 'layer_key']);
-            $table->index(['planet_id', 'state']);
+            $table->unique(['round_planet_assignment_id', 'layer_key'], 'pdl_rpa_layer_key_uniq');
+            $table->index(['planet_id', 'state'], 'pdl_planet_state_idx');
         });
     }
 

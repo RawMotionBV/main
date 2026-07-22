@@ -13,6 +13,7 @@ use App\Services\Buildings\BuildingQueuePresenterService;
 use App\Services\Buildings\PlanetBuildingQueueService;
 use App\Services\Buildings\PlanetBuildingSlotService;
 use App\Services\Defense\PlanetDefensePageService;
+use App\Services\Economy\ResourceProductionService;
 use App\Services\Tasks\GameTaskManager;
 use App\Services\War\SoloPlanetAssignmentService;
 use Illuminate\Http\RedirectResponse;
@@ -43,6 +44,7 @@ class PlanetBuildingController extends Controller
         GameBalanceService $balance,
         PlanetDefensePageService $defensePage,
         BuildingAvailabilityService $availability,
+        ResourceProductionService $resourceProduction,
     ): View {
         $user = $request->user();
         $gameTaskManager->syncForUser($user);
@@ -62,6 +64,12 @@ class PlanetBuildingController extends Controller
 
         $scopeMeta = ['planet_scope' => 'assignment:'.$assignment->id];
         $constructionQueue = $buildingQueuePresenter->presentForAssignment($user, $assignment);
+        $resourceTelemetry = $resourceProduction->telemetryForUser($user);
+
+        $siloBuilding = $assignment->buildings()
+            ->whereHas('definition', fn ($query) => $query->where('key', 'resource_silo'))
+            ->with('definition')
+            ->first();
 
         $definitionCards = $definitions->map(function (BuildingDefinition $definition) use ($catalog, $assignment, $user, $availability) {
             $levelOneCost = $catalog->costForLevel($definition, 1);
@@ -87,6 +95,8 @@ class PlanetBuildingController extends Controller
             'defense' => $defensePage->present($assignment),
             'constructionQueue' => $constructionQueue,
             'playerResource' => $user->playerResource,
+            'storageCaps' => $resourceTelemetry['caps'],
+            'siloBuilding' => $siloBuilding,
             'slotDefaults' => $balance->get('planet_slot_defaults', ['unlocked' => 4, 'locked' => 2]),
         ]);
     }

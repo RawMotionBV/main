@@ -128,6 +128,7 @@ final class ResourceMap
      */
     public static function normalizeAmounts(array $raw): array
     {
+        $raw = self::stripRedundantLegacyKeys($raw);
         $amounts = array_fill_keys(self::keys(), 0);
 
         foreach ($raw as $resourceKey => $amount) {
@@ -144,6 +145,51 @@ final class ResourceMap
         }
 
         return $amounts;
+    }
+
+    /**
+     * Canonical amounts plus deprecated alias keys (credits, crystal, …) for UI and legacy callers.
+     *
+     * @param  array<string, int>  $amounts
+     * @return array<string, int>
+     */
+    public static function withLegacyAliases(array $amounts): array
+    {
+        $amounts = self::normalizeAmounts($amounts);
+
+        foreach (self::legacyKeyMap() as $legacy => $canonical) {
+            if (! array_key_exists($legacy, $amounts)) {
+                $amounts[$legacy] = $amounts[$canonical] ?? 0;
+            }
+        }
+
+        return $amounts;
+    }
+
+    public static function amount(array $amounts, string $key): int
+    {
+        $canonical = self::resolveKey($key);
+
+        if ($canonical !== null && array_key_exists($canonical, $amounts)) {
+            return (int) $amounts[$canonical];
+        }
+
+        return (int) ($amounts[$key] ?? 0);
+    }
+
+    /**
+     * @param  array<string, mixed>  $raw
+     * @return array<string, mixed>
+     */
+    private static function stripRedundantLegacyKeys(array $raw): array
+    {
+        foreach (self::legacyKeyMap() as $legacy => $canonical) {
+            if (array_key_exists($legacy, $raw) && array_key_exists($canonical, $raw)) {
+                unset($raw[$legacy]);
+            }
+        }
+
+        return $raw;
     }
 
     /**

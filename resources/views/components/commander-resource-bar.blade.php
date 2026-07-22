@@ -7,13 +7,17 @@
                 <div
                     @class([
                         'gc-resource-hud-bar__cell',
-                        'gc-resource-hud-bar__cell--near-cap' => $resource['is_near_cap'],
-                        'gc-resource-hud-bar__cell--'.$resource['mod'] => $resource['mod'] !== '',
+                        'gc-resource-hud-bar__cell--near-cap' => $resource['is_near_cap'] ?? false,
+                        'gc-resource-hud-bar__cell--at-cap' => $resource['is_at_cap'] ?? false,
+                        'gc-resource-hud-bar__cell--'.$resource['mod'] => ($resource['mod'] ?? '') !== '',
                     ])
                     title="{{ $resource['label'] }} · {{ number_format($resource['amount']) }} / {{ number_format($resource['cap']) }} · {{ $resource['rate_label'] }}"
                 >
                     <span class="gc-resource-hud-bar__icon" aria-hidden="true">{{ $resource['icon'] }}</span>
-                    <span class="gc-resource-hud-bar__name">{{ $resource['label'] }}</span>
+                    <span class="gc-resource-hud-bar__name">
+                        <span class="gc-resource-hud-bar__name-full">{{ $resource['label'] }}</span>
+                        <span class="gc-resource-hud-bar__name-abbr">{{ $resource['abbr'] ?? $resource['label'] }}</span>
+                    </span>
                     <span class="gc-resource-hud-bar__amount gc-data">
                         {{ number_format($resource['amount']) }}<span class="gc-resource-hud-bar__cap">/{{ number_format($resource['cap']) }}</span>
                     </span>

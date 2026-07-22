@@ -36,27 +36,52 @@ class BuildingEffectService
             $level = max(1, (int) $building->level);
 
             foreach (($building->definition->effects_json ?? []) as $effect) {
-                $type = (string) ($effect['effect_type'] ?? '');
-                $resourceKey = (string) ($effect['resource_key'] ?? '');
+                if (! is_array($effect)) {
+                    continue;
+                }
 
-                if (! array_key_exists($resourceKey, $effects['production_flat'])) {
+                $type = (string) ($effect['effect_type'] ?? '');
+                $resourceKey = strtolower(trim((string) ($effect['resource_key'] ?? '')));
+                $targetKeys = $this->resolveEffectResourceKeys($resourceKey);
+
+                if ($targetKeys === []) {
                     continue;
                 }
 
                 $flat = (float) ($effect['flat'] ?? 0);
                 $percent = (float) ($effect['percent'] ?? 0);
 
-                if ($type === 'production') {
-                    $effects['production_flat'][$resourceKey] += $flat * $level;
-                    $effects['production_percent'][$resourceKey] += $percent * $level;
-                }
+                foreach ($targetKeys as $key) {
+                    if ($type === 'production') {
+                        $effects['production_flat'][$key] += $flat * $level;
+                        $effects['production_percent'][$key] += $percent * $level;
+                    }
 
-                if ($type === 'storage') {
-                    $effects['storage_flat'][$resourceKey] += $flat * $level;
+                    if ($type === 'storage') {
+                        $effects['storage_flat'][$key] += $flat * $level;
+                    }
                 }
             }
         }
 
         return $effects;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function resolveEffectResourceKeys(string $resourceKey): array
+    {
+        if ($resourceKey === '*' || $resourceKey === 'all') {
+            return ResourceMap::keys();
+        }
+
+        $canonical = ResourceMap::resolveKey($resourceKey);
+
+        if ($canonical === null) {
+            return [];
+        }
+
+        return [$canonical];
     }
 }

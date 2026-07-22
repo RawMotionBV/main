@@ -52,7 +52,7 @@ class GameBalance
     {
         $multiplier = self::missionCreditMultiplier($commanderLevel);
 
-        return ResourceMap::normalizeAmounts([
+        return ResourceMap::withLegacyAliases([
             'credits' => (int) round($mission->reward_credits * $multiplier),
             'iron' => $mission->reward_iron,
             'crystal' => $mission->reward_crystal,

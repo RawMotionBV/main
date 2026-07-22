@@ -67,6 +67,9 @@ class ResourceLedgerService
     }
 
     /**
+     * Credit resources, clamping each gain at the player's current storage cap.
+     * Excess is discarded (overflow lost). Spending via deduct() is unrestricted by caps.
+     *
      * @param  array<string, int>  $amounts
      */
     public function credit(User $user, ?GameRound $round, array $amounts): PlayerResource
@@ -75,6 +78,7 @@ class ResourceLedgerService
 
         return DB::transaction(function () use ($user, $round, $amounts): PlayerResource {
             $resource = $this->productionService->syncForUser($user, $round);
+            $caps = $this->productionService->telemetryForUser($user, $round)['caps'];
 
             /** @var PlayerResource $locked */
             $locked = PlayerResource::query()
@@ -84,9 +88,19 @@ class ResourceLedgerService
 
             foreach (ResourceMap::fieldMap() as $resourceKey => $field) {
                 $grant = max(0, (int) ($amounts[$resourceKey] ?? 0));
-                if ($grant > 0) {
-                    $locked->{$field} = (int) $locked->{$field} + $grant;
+                if ($grant <= 0) {
+                    continue;
                 }
+
+                $current = (int) $locked->{$field};
+                $cap = max(0, (int) ($caps[$resourceKey] ?? 0));
+                $next = $current + $grant;
+
+                if ($cap > 0) {
+                    $next = min($cap, $next);
+                }
+
+                $locked->{$field} = $next;
             }
 
             $locked->save();

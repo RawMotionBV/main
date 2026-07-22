@@ -2,7 +2,8 @@
 
 @php
     use App\Support\GameBalance;
-    $scaledCredits = GameBalance::scaledMissionRewards($mission, $commanderLevel)['credits'];
+    use App\Support\ResourceMap;
+    $scaledRewards = GameBalance::scaledMissionRewards($mission, $commanderLevel);
     $riskStyles = [
         'low' => 'text-gc-green border-gc-green/30',
         'medium' => 'text-gc-amber border-gc-amber/40',
@@ -32,20 +33,20 @@
             <dd class="text-gc-text">{{ $mission->duration_minutes }} min</dd>
         </div>
         <div class="flex justify-between gap-2">
-            <dt>{{ __('Credits') }}</dt>
-            <dd class="text-gc-amber tabular-nums">+{{ number_format($scaledCredits) }}</dd>
+            <dt>{{ __('Electricity') }}</dt>
+            <dd class="text-gc-amber tabular-nums">+{{ number_format(ResourceMap::amount($scaledRewards, ResourceMap::ELECTRICITY)) }}</dd>
         </div>
         <div class="flex justify-between gap-2">
             <dt>{{ __('Iron') }}</dt>
-            <dd class="text-gc-text tabular-nums">+{{ number_format($mission->reward_iron) }}</dd>
+            <dd class="text-gc-text tabular-nums">+{{ number_format(ResourceMap::amount($scaledRewards, ResourceMap::IRON)) }}</dd>
         </div>
         <div class="flex justify-between gap-2">
-            <dt>{{ __('Crystal') }}</dt>
-            <dd class="text-gc-text tabular-nums">+{{ number_format($mission->reward_crystal) }}</dd>
+            <dt>{{ __('Iridium') }}</dt>
+            <dd class="text-gc-text tabular-nums">+{{ number_format(ResourceMap::amount($scaledRewards, ResourceMap::IRIDIUM)) }}</dd>
         </div>
         <div class="flex justify-between gap-2">
             <dt>{{ __('Gas') }}</dt>
-            <dd class="text-gc-text tabular-nums">+{{ number_format($mission->reward_gas) }}</dd>
+            <dd class="text-gc-text tabular-nums">+{{ number_format(ResourceMap::amount($scaledRewards, ResourceMap::GAS)) }}</dd>
         </div>
         <div class="flex justify-between gap-2 col-span-2">
             <dt>{{ __('Status') }}</dt>

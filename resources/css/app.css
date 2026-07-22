@@ -532,6 +532,15 @@
         @apply border-gc-warning/40;
     }
 
+    .gc-resource-hud-bar__cell--at-cap {
+        @apply border-gc-danger/50 bg-gc-danger/5;
+    }
+
+    .gc-resource-hud-bar__cell--at-cap .gc-resource-hud-bar__amount,
+    .gc-resource-hud-bar__cell--at-cap .gc-resource-hud-bar__cap {
+        @apply text-gc-danger;
+    }
+
     .gc-resource-hud-bar__cell--electricity .gc-resource-hud-bar__amount {
         @apply text-gc-warning;
     }
@@ -542,6 +551,14 @@
 
     .gc-resource-hud-bar__name {
         @apply font-tactical text-[9px] font-semibold uppercase tracking-wider text-gc-muted truncate;
+    }
+
+    .gc-resource-hud-bar__name-full {
+        @apply hidden sm:inline;
+    }
+
+    .gc-resource-hud-bar__name-abbr {
+        @apply inline sm:hidden;
     }
 
     .gc-resource-hud-bar__amount {
