@@ -72,6 +72,7 @@ class BattleHistoryController extends Controller
             'log' => $log,
             'summaryLines' => $reportBuilder->summaryLines($log),
             'scoreEvents' => $reportBuilder->scoreEventsForBattle($log),
+            'defenseDetail' => $reportBuilder->defenseDetail($log),
         ]);
     }
 }

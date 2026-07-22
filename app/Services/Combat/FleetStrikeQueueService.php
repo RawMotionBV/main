@@ -7,21 +7,22 @@ use App\Enums\TimedQueueStatus;
 use App\Enums\TimedQueueType;
 use App\Models\FleetStrike;
 use App\Models\TimedQueueItem;
-use App\Support\GalacticSettings;
+use App\Services\Balance\TravelTimingService;
 use Illuminate\Support\Facades\DB;
 
 final class FleetStrikeQueueService
 {
+    public function __construct(
+        private TravelTimingService $travelTiming,
+    ) {}
+
     public function scheduleCombatResolution(FleetStrike $strike): TimedQueueItem
     {
         if ($strike->combat_timed_queue_item_id !== null) {
             return TimedQueueItem::query()->findOrFail($strike->combat_timed_queue_item_id);
         }
 
-        $seconds = max(0, (int) GalacticSettings::get(
-            'fleet_strike.engagement_seconds',
-            config('galactic.war.fleet_strike.engagement_seconds', 30),
-        ));
+        $seconds = $this->travelTiming->fleetStrikeEngagementSeconds();
 
         return DB::transaction(function () use ($strike, $seconds): TimedQueueItem {
             /** @var FleetStrike $locked */
@@ -73,7 +74,7 @@ final class FleetStrikeQueueService
             return TimedQueueItem::query()->findOrFail($strike->return_timed_queue_item_id);
         }
 
-        $travelSeconds = max(60, (int) round($strike->travel_seconds * 0.85));
+        $travelSeconds = $this->travelTiming->returnLegSeconds((int) $strike->travel_seconds);
         $starts = now();
         $completes = $starts->copy()->addSeconds($travelSeconds);
 

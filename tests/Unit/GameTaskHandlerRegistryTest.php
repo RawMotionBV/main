@@ -3,6 +3,7 @@
 use App\Enums\GameTaskGroup;
 use App\Enums\TimedQueueType;
 use App\Services\Tasks\GameTaskHandlerRegistry;
+use App\Services\Tasks\Handlers\DefenseLayerRechargeGameTaskHandler;
 use App\Services\Tasks\Handlers\FleetStrikeGameTaskHandler;
 use App\Services\Tasks\Handlers\BuildingGameTaskHandler;
 use App\Services\Tasks\Handlers\ResearchGameTaskHandler;
@@ -26,10 +27,13 @@ it('resolves handlers by queue type', function (): void {
         ->toBeInstanceOf(FleetStrikeGameTaskHandler::class)
         ->and($registry->forType(TimedQueueType::FleetStrike)->taskGroup())
         ->toBe(GameTaskGroup::Combat);
+
+    expect($registry->forType(TimedQueueType::DefenseLayerRecharge))
+        ->toBeInstanceOf(DefenseLayerRechargeGameTaskHandler::class);
 });
 
 it('registers all gameplay queue handlers', function (): void {
     $registry = app(GameTaskHandlerRegistry::class);
 
-    expect($registry->all())->toHaveCount(8);
+    expect($registry->all())->toHaveCount(9);
 });

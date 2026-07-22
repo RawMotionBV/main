@@ -100,7 +100,7 @@ final class BattleLogRecorder
                 ]);
             }
 
-            $this->storeAggregateFactors($log, $participants, $attackerPower, $defenderPower);
+            $this->storeAggregateFactors($log, $participants, $attackerPower, $defenderPower, $fleetStrikePayload);
 
             $this->storeEvents(
                 $log,
@@ -159,7 +159,7 @@ final class BattleLogRecorder
     /**
      * @param  Collection<int, BattleParticipant>  $participants
      */
-    private function storeAggregateFactors(BattleLog $log, Collection $participants, int $attackerPower, int $defenderPower): void
+    private function storeAggregateFactors(BattleLog $log, Collection $participants, int $attackerPower, int $defenderPower, ?array $fleetStrikePayload = null): void
     {
         $attackers = $participants->filter(fn (BattleParticipant $p) => $this->sideForRole($p->role) === BattleLogSide::Attack);
         $defenders = $participants->filter(fn (BattleParticipant $p) => $this->sideForRole($p->role) === BattleLogSide::Defense);
@@ -208,6 +208,20 @@ final class BattleLogRecorder
             'factor_key' => 'support_power',
             'meta' => ['value' => $supportPower],
         ]);
+
+        if ($fleetStrikePayload !== null && is_array($fleetStrikePayload['defense_layers'] ?? null)) {
+            $def = $fleetStrikePayload['defense_layers'];
+            BattleLogFactor::query()->create([
+                'battle_log_id' => $log->id,
+                'factor_key' => 'planetary_defense',
+                'meta' => [
+                    'power_bonus' => (int) ($def['power_bonus'] ?? 0),
+                    'laser_defense_power' => (int) ($def['laser_defense_power'] ?? 0),
+                    'structures_engaged' => (int) ($def['structures_engaged'] ?? 0),
+                    'shield_absorbed' => (int) ($def['mitigation']['shield_absorbed'] ?? 0),
+                ],
+            ]);
+        }
     }
 
     /**
@@ -310,6 +324,13 @@ final class BattleLogRecorder
                             ? $fleetStrikePayload['planet_damage']
                             : ['applied' => $fleetStrikePayload['planet_damage']],
                     ],
+                ];
+            }
+            if (($fleetStrikePayload['defense_layers'] ?? null) !== null) {
+                $events[] = [
+                    'sequence' => $sequence++,
+                    'event_type' => BattleLogEventType::DefenseLayersApplied,
+                    'payload' => $fleetStrikePayload['defense_layers'],
                 ];
             }
         }

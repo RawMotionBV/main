@@ -74,6 +74,8 @@ Route::middleware(['auth', 'verified', 'admin'])
         Route::middleware('permission:'.AdminPermission::BALANCE_MANAGE)->group(function () {
             Route::get('/balance/settings', [BalanceSettingsController::class, 'index'])->name('balance-settings.index');
             Route::put('/balance/settings', [BalanceSettingsController::class, 'update'])->name('balance-settings.update');
+            Route::match(['get', 'post'], '/balance/settings/simulate', [BalanceSettingsController::class, 'simulate'])
+                ->name('balance-settings.simulate');
             Route::resource('research-categories', ResearchCategoryAdminController::class)->except(['show']);
             Route::resource('research-definitions', ResearchDefinitionAdminController::class)->except(['show']);
             Route::resource('ship-definitions', ShipDefinitionAdminController::class)->except(['show']);

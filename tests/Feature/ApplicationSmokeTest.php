@@ -62,6 +62,7 @@ test('primary player GET routes render without server error', function (string $
     '/attack',
     '/fleet-support',
     '/buildings',
+    '/season/progress',
     '/support',
     '/suggestions',
     '/help',
@@ -78,5 +79,9 @@ test('admin dashboard loads for super admin', function () {
 
     $this->actingAs($admin)
         ->get(route('admin.dashboard'))
+        ->assertSuccessful();
+
+    $this->actingAs($admin)
+        ->get(route('admin.balance-settings.index'))
         ->assertSuccessful();
 });

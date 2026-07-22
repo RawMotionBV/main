@@ -6,6 +6,7 @@ use App\Http\View\Composers\CommanderHudComposer;
 use App\Http\View\Composers\CommanderInboxComposer;
 use App\Services\GameTick\GameTickRunner;
 use App\Services\Tasks\GameTaskHandlerRegistry;
+use App\Services\Tasks\Handlers\DefenseLayerRechargeGameTaskHandler;
 use App\Services\Tasks\Handlers\FleetStrikeCombatGameTaskHandler;
 use App\Services\Tasks\Handlers\FleetStrikeReturnGameTaskHandler;
 use App\Services\Tasks\Handlers\FleetSupportReturnGameTaskHandler;
@@ -35,6 +36,7 @@ class AppServiceProvider extends ServiceProvider
                 $app->make(FleetStrikeReturnGameTaskHandler::class),
                 $app->make(FleetSupportTransitGameTaskHandler::class),
                 $app->make(FleetSupportReturnGameTaskHandler::class),
+                $app->make(DefenseLayerRechargeGameTaskHandler::class),
             ]);
         });
 

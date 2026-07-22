@@ -28,6 +28,8 @@
 
         <x-building-construction-queue-panel :queue="$constructionQueue" :planet="$planet" />
 
+        <x-planet-defense-panel :defense="$defense" />
+
         <section>
             <h2 class="font-tactical text-lg text-gc-accent mb-3">{{ __('Building slots') }}</h2>
             <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
@@ -60,19 +62,36 @@
                                             @if ($row['already_built'])
                                                 @continue
                                             @endif
-                                            <li>
+                                            @php
+                                                $availability = $row['availability'];
+                                            @endphp
+                                            <li @class(['opacity-60' => ! ($availability['unlocked'] ?? true)])>
                                                 <form method="POST" action="{{ route('planets.buildings.construct', $planet) }}" class="flex flex-col gap-1 py-1">
                                                     @csrf
                                                     <input type="hidden" name="slot_id" value="{{ $slot->id }}">
                                                     <input type="hidden" name="building_definition_id" value="{{ $row['definition']->id }}">
-                                                    <span class="text-gc-text">{{ $row['definition']->name }}</span>
+                                                    <span class="text-gc-text flex flex-wrap items-center gap-1">
+                                                        {{ $row['definition']->name }}
+                                                        @if ($availability['is_defense'] ?? false)
+                                                            <span class="gc-badge text-[9px]">{{ __('Defense') }}</span>
+                                                            @if (! empty($availability['defense_meta']['type_label']))
+                                                                <span class="font-mono text-[9px] text-gc-cyan uppercase tracking-wide">{{ $availability['defense_meta']['type_label'] }}</span>
+                                                            @endif
+                                                            @if (! empty($availability['defense_meta']['tier_label']))
+                                                                <span class="font-mono text-[9px] text-gc-muted">{{ $availability['defense_meta']['tier_label'] }}</span>
+                                                            @endif
+                                                        @endif
+                                                    </span>
+                                                    @if (! ($availability['unlocked'] ?? true))
+                                                        <span class="text-[10px] text-gc-warning">{{ $availability['locked_reason'] }}</span>
+                                                    @endif
                                                     <span class="text-gc-muted font-mono">
                                                         @foreach (\App\Support\ResourceMap::nonZeroAmounts($row['level_one_cost']) as $resKey => $amt)
                                                             {{ \App\Support\ResourceMap::label($resKey) }} {{ number_format($amt) }}@if (! $loop->last) · @endif
                                                         @endforeach
                                                         · {{ \App\Support\QueueTimer::formatDuration($row['level_one_seconds']) }}
                                                     </span>
-                                                    <button type="submit" class="gc-btn gc-btn--primary text-[10px] w-fit">
+                                                    <button type="submit" @class(['gc-btn gc-btn--primary text-[10px] w-fit', 'opacity-50 cursor-not-allowed' => ! ($availability['unlocked'] ?? true)]) @disabled(! ($availability['unlocked'] ?? true))>
                                                         {{ ($constructionQueue['has_active'] ?? false) ? __('Add to queue') : __('Start build') }}
                                                     </button>
                                                 </form>

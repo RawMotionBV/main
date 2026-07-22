@@ -15,6 +15,7 @@ use App\Models\Ship;
 use App\Services\Season\SeasonalAssetScoreService;
 use App\Models\User;
 use App\Support\CombatPower;
+use App\Support\GalacticSettings;
 use App\Support\ResourceMap;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -51,7 +52,7 @@ class CombatService
 
         $fleetPower = CombatPower::fleetPower($user);
 
-        if ($fleetPower < (int) config('galactic.combat.min_fleet_power', 40)) {
+        if ($fleetPower < (int) GalacticSettings::get('combat.min_fleet_power', 40)) {
             throw ValidationException::withMessages([
                 'combat' => __('No combat-ready ships in fleet. Repair damaged vessels first.'),
             ]);
@@ -68,8 +69,8 @@ class CombatService
             $sectorMultiplier = CombatPower::sectorDangerMultiplier($sectorDanger);
             $encounterMultiplier = CombatPower::encounterDangerMultiplier($encounter->danger_level);
 
-            $varianceMin = (float) config('galactic.combat.variance_min', 0.88);
-            $varianceMax = (float) config('galactic.combat.variance_max', 1.12);
+            $varianceMin = (float) GalacticSettings::get('combat.variance_min', 0.88);
+            $varianceMax = (float) GalacticSettings::get('combat.variance_max', 1.12);
 
             $playerRoll = $fleetPower * (random_int(
                 (int) ($varianceMin * 100),
@@ -114,7 +115,7 @@ class CombatService
             $this->applyShipDamage($user, $outcome);
             $this->applyPenalty($user, $encounter, $outcome);
 
-            $cooldown = (int) config('galactic.combat.cooldown_minutes', 8);
+            $cooldown = (int) GalacticSettings::get('combat.cooldown_minutes', 8);
             $lockedProfile->update(['combat_available_at' => now()->addMinutes($cooldown)]);
 
             EventLog::query()->create([
@@ -139,11 +140,11 @@ class CombatService
 
     private function determineOutcome(float $playerRoll, float $enemyRoll): EncounterOutcome
     {
-        if ($playerRoll >= $enemyRoll * (float) config('galactic.combat.victory_ratio', 1.08)) {
+        if ($playerRoll >= $enemyRoll * (float) GalacticSettings::get('combat.victory_ratio', 1.08)) {
             return EncounterOutcome::Victory;
         }
 
-        if ($playerRoll >= $enemyRoll * (float) config('galactic.combat.escape_ratio', 0.82)) {
+        if ($playerRoll >= $enemyRoll * (float) GalacticSettings::get('combat.escape_ratio', 0.82)) {
             return EncounterOutcome::NarrowEscape;
         }
 
@@ -235,9 +236,9 @@ class CombatService
         }
 
         $damagePercent = match ($outcome) {
-            EncounterOutcome::Victory => (int) config('galactic.combat.damage_victory_percent', 8),
-            EncounterOutcome::NarrowEscape => (int) config('galactic.combat.damage_escape_percent', 22),
-            EncounterOutcome::Defeat => (int) config('galactic.combat.damage_defeat_percent', 35),
+            EncounterOutcome::Victory => (int) GalacticSettings::get('combat.damage_victory_percent', 8),
+            EncounterOutcome::NarrowEscape => (int) GalacticSettings::get('combat.damage_escape_percent', 22),
+            EncounterOutcome::Defeat => (int) GalacticSettings::get('combat.damage_defeat_percent', 35),
         };
 
         $hitCount = match ($outcome) {

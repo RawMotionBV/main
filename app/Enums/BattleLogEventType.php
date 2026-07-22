@@ -11,5 +11,6 @@ enum BattleLogEventType: string
     case ShipLossesApplied = 'ship_losses_applied';
     case LootTransferred = 'loot_transferred';
     case PlanetDamaged = 'planet_damaged';
+    case DefenseLayersApplied = 'defense_layers_applied';
     case FleetReturning = 'fleet_returning';
 }

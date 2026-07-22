@@ -91,5 +91,12 @@ class BuildingQueueCompletionHandler
                 $action === BuildingQueueAction::Upgrade->value ? 1 : max(1, $levelTarget),
             );
         }
+
+        if ($definition !== null && $assignmentId > 0) {
+            $assignment = \App\Models\RoundPlanetAssignment::query()->find($assignmentId);
+            if ($assignment !== null) {
+                app(\App\Services\Defense\PlanetDefenseLayerSyncService::class)->syncForAssignment($assignment);
+            }
+        }
     }
 }

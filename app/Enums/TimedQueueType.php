@@ -12,4 +12,5 @@ enum TimedQueueType: string
     case FleetStrikeReturn = 'fleet_strike_return';
     case FleetSupportTransit = 'fleet_support_transit';
     case FleetSupportReturn = 'fleet_support_return';
+    case DefenseLayerRecharge = 'defense_layer_recharge';
 }

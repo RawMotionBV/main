@@ -27,6 +27,8 @@ class DatabaseSeeder extends Seeder
             GameRoundSeeder::class,
             ShipTemplateSeeder::class,
             ResearchTreeSeeder::class,
+            DefenseResearchTreeSeeder::class,
+            DefenseBuildingDefinitionsSeeder::class,
             TimedQueueDefinitionSeeder::class,
             RolesAndPermissionsSeeder::class,
         ]);

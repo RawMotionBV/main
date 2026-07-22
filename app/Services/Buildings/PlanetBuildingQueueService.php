@@ -24,6 +24,7 @@ class PlanetBuildingQueueService
         private readonly BuildingDefinitionCatalog $catalog,
         private readonly TimedQueueService $timedQueue,
         private readonly SeasonUnlockService $seasonUnlocks,
+        private readonly BuildingResearchGate $researchGate,
     ) {}
 
     public function enqueueConstruct(
@@ -54,6 +55,7 @@ class PlanetBuildingQueueService
         }
         $this->assertNotAlreadyQueuedForDefinition($user, $assignment, $definition);
         $this->assertPrerequisites($assignment, $definition, 1);
+        $this->researchGate->assertResearchMet($user, $definition, 1, $round);
 
         $costs = $this->catalog->costForLevel($definition, 1);
         $duration = $this->catalog->buildSecondsForLevel($definition, 1);
@@ -103,6 +105,8 @@ class PlanetBuildingQueueService
         }
 
         $this->assertPrerequisites($assignment, $definition, $targetLevel);
+        $round = GameRound::query()->find($assignment->game_round_id);
+        $this->researchGate->assertResearchMet($user, $definition, $targetLevel, $round);
 
         $costs = $this->catalog->costForLevel($definition, $targetLevel);
         $duration = $this->catalog->buildSecondsForLevel($definition, $targetLevel);

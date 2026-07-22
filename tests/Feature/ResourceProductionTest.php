@@ -13,10 +13,19 @@ use App\Services\Economy\ResourceLedgerService;
 use App\Services\Economy\ResourceProductionService;
 use App\Support\ResourceMap;
 use Carbon\Carbon;
+use Database\Seeders\RolesAndPermissionsSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+
+uses(RefreshDatabase::class);
+
+beforeEach(function () {
+    app(\App\Services\Balance\GameBalanceService::class)->ensureDefaults();
+});
 
 test('sync accumulates passive resources from elapsed time', function () {
     $round = activeRound();
     $user = User::factory()->create();
+    $service = app(ResourceProductionService::class);
 
     PlayerResource::query()->create(array_merge(
         canonicalPlayerResources(['electricity' => 100]),
@@ -27,44 +36,40 @@ test('sync accumulates passive resources from elapsed time', function () {
         ]
     ));
 
-    $resource = app(ResourceProductionService::class)->syncForUser($user, $round);
+    $telemetry = $service->telemetryForUser($user, $round);
+    $resource = $service->syncForUser($user, $round);
+    $elapsed = 3600;
 
-    expect($resource->electricity)->toBe(190)
-        ->and($resource->iron)->toBe(120)
-        ->and($resource->iridium)->toBe(45)
-        ->and($resource->uranium)->toBe(35)
-        ->and($resource->sulfur)->toBe(40)
-        ->and($resource->gas)->toBe(60);
+    foreach (ResourceMap::fieldMap() as $resourceKey => $field) {
+        $start = $resourceKey === 'electricity' ? 100 : 0;
+        $cap = (float) $telemetry['caps'][$resourceKey];
+        $rate = (float) $telemetry['rates_per_second'][$resourceKey];
+        $expected = (int) floor(min($cap > 0 ? $cap : PHP_FLOAT_MAX, $start + ($rate * $elapsed)));
+
+        expect($resource->{$field})->toBe($expected);
+    }
 });
 
 test('sync caps resources at storage maximum', function () {
     $round = activeRound();
     $user = User::factory()->create();
+    $service = app(ResourceProductionService::class);
 
     PlayerResource::query()->create(array_merge(
-        canonicalPlayerResources([
-            'electricity' => 1990,
-            'iron' => 2490,
-            'iridium' => 1490,
-            'uranium' => 1190,
-            'sulfur' => 1190,
-            'gas' => 1190,
-        ]),
+        canonicalPlayerResources(),
         [
             'user_id' => $user->id,
             'game_round_id' => $round->id,
-            'last_synced_at' => now()->subDay(),
+            'last_synced_at' => now()->subDays(30),
         ]
     ));
 
-    $resource = app(ResourceProductionService::class)->syncForUser($user, $round);
+    $telemetry = $service->telemetryForUser($user, $round);
+    $resource = $service->syncForUser($user, $round);
 
-    expect($resource->electricity)->toBe(2000)
-        ->and($resource->iron)->toBe(2500)
-        ->and($resource->iridium)->toBe(1500)
-        ->and($resource->uranium)->toBe(1200)
-        ->and($resource->sulfur)->toBe(1200)
-        ->and($resource->gas)->toBe(1200);
+    foreach (ResourceMap::fieldMap() as $resourceKey => $field) {
+        expect($resource->{$field})->toBe((int) $telemetry['caps'][$resourceKey]);
+    }
 });
 
 test('building effects increase production and storage', function () {

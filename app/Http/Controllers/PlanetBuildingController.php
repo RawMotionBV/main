@@ -7,10 +7,12 @@ use App\Models\Planet;
 use App\Models\RoundPlanetAssignment;
 use App\Models\TimedQueueItem;
 use App\Services\Balance\GameBalanceService;
+use App\Services\Buildings\BuildingAvailabilityService;
 use App\Services\Buildings\BuildingDefinitionCatalog;
 use App\Services\Buildings\BuildingQueuePresenterService;
 use App\Services\Buildings\PlanetBuildingQueueService;
 use App\Services\Buildings\PlanetBuildingSlotService;
+use App\Services\Defense\PlanetDefensePageService;
 use App\Services\Tasks\GameTaskManager;
 use App\Services\War\SoloPlanetAssignmentService;
 use Illuminate\Http\RedirectResponse;
@@ -39,6 +41,8 @@ class PlanetBuildingController extends Controller
         BuildingDefinitionCatalog $catalog,
         BuildingQueuePresenterService $buildingQueuePresenter,
         GameBalanceService $balance,
+        PlanetDefensePageService $defensePage,
+        BuildingAvailabilityService $availability,
     ): View {
         $user = $request->user();
         $gameTaskManager->syncForUser($user);
@@ -59,17 +63,19 @@ class PlanetBuildingController extends Controller
         $scopeMeta = ['planet_scope' => 'assignment:'.$assignment->id];
         $constructionQueue = $buildingQueuePresenter->presentForAssignment($user, $assignment);
 
-        $definitionCards = $definitions->map(function (BuildingDefinition $definition) use ($catalog, $assignment) {
+        $definitionCards = $definitions->map(function (BuildingDefinition $definition) use ($catalog, $assignment, $user, $availability) {
             $levelOneCost = $catalog->costForLevel($definition, 1);
             $levelOneSeconds = $catalog->buildSecondsForLevel($definition, 1);
+            $alreadyBuilt = $assignment->buildings()
+                ->where('building_definition_id', $definition->id)
+                ->exists();
 
             return [
                 'definition' => $definition,
                 'level_one_cost' => $levelOneCost,
                 'level_one_seconds' => $levelOneSeconds,
-                'already_built' => $assignment->buildings()
-                    ->where('building_definition_id', $definition->id)
-                    ->exists(),
+                'already_built' => $alreadyBuilt,
+                'availability' => $availability->present($user, $assignment, $definition, $alreadyBuilt),
             ];
         });
 
@@ -78,6 +84,7 @@ class PlanetBuildingController extends Controller
             'assignment' => $assignment,
             'slots' => $slots,
             'definitions' => $definitionCards,
+            'defense' => $defensePage->present($assignment),
             'constructionQueue' => $constructionQueue,
             'playerResource' => $user->playerResource,
             'slotDefaults' => $balance->get('planet_slot_defaults', ['unlocked' => 4, 'locked' => 2]),

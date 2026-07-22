@@ -61,6 +61,17 @@ final class FleetSupportInterceptionService
             $attackerPower = max(1, (int) $attackerShips->sum(fn (Ship $s) => CombatPower::shipContribution($s)));
 
             $ratio = (float) GalacticSettings::get('war.fleet_support.interception_power_ratio', config('galactic.war.fleet_support.interception_power_ratio', 0.85));
+
+            $assignment = \App\Models\RoundPlanetAssignment::query()
+                ->where('planet_id', $strike->target_planet_id)
+                ->where('game_round_id', $strike->game_round_id)
+                ->where('user_id', $strike->target_user_id)
+                ->first();
+            if ($assignment !== null) {
+                $defense = app(\App\Services\Defense\DefenseCombatIntegrationService::class)->prepare($assignment);
+                $ratio *= (1 + (float) ($defense['interception_resistance'] ?? 0));
+            }
+
             $relative = $interceptorPower / $attackerPower;
 
             $attackerLossFraction = (float) GalacticSettings::get('war.fleet_support.interception_attacker_loss', config('galactic.war.fleet_support.interception_attacker_loss', 0.25));

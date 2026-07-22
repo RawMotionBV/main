@@ -32,99 +32,6 @@ beforeEach(function () {
     app(\App\Services\Balance\GameBalanceService::class)->ensureDefaults();
 });
 
-function fleetStrikeRound(): GameRound
-{
-    return GameRound::query()->create([
-        'sequence' => 1,
-        'name' => 'Strike Season',
-        'start_at' => now()->subDay(),
-        'end_at' => now()->addWeeks(4),
-        'duration_weeks' => 4,
-        'status' => GameRoundStatus::Active->value,
-        'is_active' => true,
-    ]);
-}
-
-function fleetStrikeCommander(): User
-{
-    $user = User::factory()->create();
-    PlayerProfile::query()->create([
-        'user_id' => $user->id,
-        'commander_name' => $user->name,
-        'faction_name' => 'Independent',
-        'level' => 5,
-        'experience' => 0,
-        'current_day' => 1,
-    ]);
-    PlayerResource::query()->create(array_merge(
-        canonicalPlayerResources(['electricity' => 5000, 'iron' => 5000]),
-        ['user_id' => $user->id],
-    ));
-
-    return $user;
-}
-
-function fleetStrikeTestSetup(): array
-{
-    $round = fleetStrikeRound();
-    $attacker = fleetStrikeCommander();
-    $sector = Sector::query()->create([
-        'name' => 'Strike Sector',
-        'slug' => 'strike-sector-'.uniqid(),
-        'description' => 'Test',
-        'danger_level' => SectorDangerLevel::Low,
-        'resource_focus' => SectorResourceFocus::Balanced,
-        'min_commander_level' => 1,
-        'is_starting_sector' => true,
-        'is_active' => true,
-    ]);
-    $originPlanet = Planet::query()->create([
-        'sector_id' => $sector->id,
-        'name' => 'Origin World',
-        'slug' => 'origin-'.uniqid(),
-        'max_players' => 20,
-        'sort_order' => 0,
-        'is_active' => true,
-    ]);
-    $assignment = RoundPlanetAssignment::query()->create([
-        'user_id' => $attacker->id,
-        'game_round_id' => $round->id,
-        'planet_id' => $originPlanet->id,
-    ]);
-
-    $defender = fleetStrikeCommander();
-    $targetPlanet = Planet::query()->create([
-        'sector_id' => $sector->id,
-        'name' => 'Enemy Colony',
-        'slug' => 'enemy-colony-'.uniqid(),
-        'max_players' => 20,
-        'sort_order' => 1,
-        'is_active' => true,
-    ]);
-    RoundPlanetAssignment::query()->create([
-        'user_id' => $defender->id,
-        'game_round_id' => $round->id,
-        'planet_id' => $targetPlanet->id,
-    ]);
-
-    foreach (\App\Services\PlayerSetupService::STARTER_SHIPS as $ship) {
-        Ship::query()->create(array_merge($ship, [
-            'user_id' => $attacker->id,
-            'game_round_id' => $round->id,
-            'planet_id' => $originPlanet->id,
-        ]));
-    }
-
-    app(\App\Services\Fleet\FleetPageService::class)->present($attacker, $assignment);
-
-    $fleetService = app(FleetManagementService::class);
-    $fleet = $fleetService->createFleet($attacker, $originPlanet, 'Strike Wing');
-    $class = Ship::query()->where('user_id', $attacker->id)->inHangar($originPlanet->id)->value('ship_class');
-    $assigned = $fleetService->assignShipsToFleet($attacker, $fleet, $class, 1);
-
-    return compact('round', 'attacker', 'defender', 'originPlanet', 'targetPlanet', 'fleet', 'assignment', 'assigned');
-}
-
 test('commander can preview and launch fleet strike', function () {
     extract(fleetStrikeTestSetup());
 
@@ -179,8 +86,9 @@ test('strike transit completion opens pending battle', function () {
 });
 
 test('combat task auto-resolves battle and schedules return', function () {
-    config(['galactic.war.battle.deterministic' => true]);
-    config(['galactic.war.fleet_strike.engagement_seconds' => 0]);
+    $balance = app(\App\Services\Balance\GameBalanceService::class);
+    $balance->set('war.battle.deterministic', ['v' => true]);
+    $balance->set('war.fleet_strike.engagement_seconds', ['v' => 0]);
 
     extract(fleetStrikeTestSetup());
 
@@ -224,10 +132,13 @@ test('combat task auto-resolves battle and schedules return', function () {
             ->where('battle_id', $battle->id)
             ->exists()
     )->toBeTrue();
+
+    expect($strike->result_payload['balance_settings'] ?? null)->toBeArray()
+        ->and($strike->result_payload['balance_settings']['war.fleet_strike.victory_ratio'] ?? null)->not->toBeNull();
 });
 
 test('combat resolution is idempotent', function () {
-    config(['galactic.war.fleet_strike.engagement_seconds' => 0]);
+    app(\App\Services\Balance\GameBalanceService::class)->set('war.fleet_strike.engagement_seconds', ['v' => 0]);
     extract(fleetStrikeTestSetup());
 
     $scheduler = app(FleetStrikeSchedulingService::class);

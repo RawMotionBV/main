@@ -1240,6 +1240,42 @@
         @apply text-gc-success;
     }
 
+    .gc-research-req--reward {
+        @apply text-gc-cyan;
+    }
+
+    .gc-research-branch__head {
+        @apply mb-3 pb-2 border-b border-gc-border/50;
+    }
+
+    .gc-research-branch__title {
+        @apply font-tactical text-xs font-semibold uppercase tracking-[0.12em] text-gc-text;
+    }
+
+    .gc-research-branch__desc {
+        @apply text-[11px] text-gc-muted mt-1 leading-relaxed;
+    }
+
+    .gc-research-card__title-wrap {
+        @apply flex flex-col gap-0.5 min-w-0 flex-1;
+    }
+
+    .gc-research-card__tier {
+        @apply font-mono text-[9px] uppercase tracking-[0.2em] text-gc-cyan/90 m-0;
+    }
+
+    .gc-research-defense-tree {
+        @apply mt-2;
+    }
+
+    .gc-battle-defense .gc-section-title {
+        @apply mb-2;
+    }
+
+    .gc-battle-defense dl dd {
+        @apply mt-0.5;
+    }
+
     .gc-research-queue {
         @apply border-gc-accent/20 bg-gc-s1;
     }

@@ -24,7 +24,8 @@ enum GameTaskGroup: string
             TimedQueueType::FleetStrikeCombat,
             TimedQueueType::FleetStrikeReturn,
             TimedQueueType::FleetSupportTransit,
-            TimedQueueType::FleetSupportReturn => self::Combat,
+            TimedQueueType::FleetSupportReturn,
+            TimedQueueType::DefenseLayerRecharge => self::Combat,
         };
     }
 }

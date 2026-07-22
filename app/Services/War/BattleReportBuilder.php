@@ -5,10 +5,15 @@ namespace App\Services\War;
 use App\Enums\BattleWinnerSide;
 use App\Models\BattleLog;
 use App\Models\PlayerRoundScoreEvent;
+use App\Services\Defense\DefenseBattleReportFormatter;
 use Illuminate\Support\Collection;
 
 final class BattleReportBuilder
 {
+    public function __construct(
+        private DefenseBattleReportFormatter $defenseReportFormatter,
+    ) {}
+
     /**
      * @return list<string>
      */
@@ -71,6 +76,11 @@ final class BattleReportBuilder
             if (($strike['interceptions'] ?? []) !== []) {
                 $lines[] = __('Interceptions before battle: :n', ['n' => count($strike['interceptions'])]);
             }
+            if (is_array($strike['defense_layers'] ?? null)) {
+                foreach ($this->defenseReportFormatter->summaryLines($strike['defense_layers']) as $defenseLine) {
+                    $lines[] = $defenseLine;
+                }
+            }
         }
 
         $lines[] = __('Participants:');
@@ -104,5 +114,18 @@ final class BattleReportBuilder
             ->with('playerRoundScore.user')
             ->orderBy('id')
             ->get();
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    public function defenseDetail(BattleLog $log): ?array
+    {
+        $strike = $log->battle_snapshots['fleet_strike'] ?? null;
+        if (! is_array($strike) || ! is_array($strike['defense_layers'] ?? null)) {
+            return null;
+        }
+
+        return $this->defenseReportFormatter->detailPanel($strike['defense_layers']);
     }
 }

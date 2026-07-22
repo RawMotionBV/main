@@ -14,15 +14,15 @@
         <div class="flex flex-wrap gap-2 items-center justify-between">
             <p class="text-sm text-gc-muted">{{ __('Need help? Open a ticket or browse the help center first.') }}</p>
             <div class="flex flex-wrap gap-2">
-                <a href="{{ route('help.index') }}" class="gc-admin-btn text-xs">{{ __('Help center') }}</a>
-                <a href="{{ route('support.create') }}" class="gc-admin-btn gc-admin-btn--primary text-xs">{{ __('New ticket') }}</a>
+                <a href="{{ route('help.index') }}" class="gc-btn gc-btn--ghost text-xs">{{ __('Help center') }}</a>
+                <a href="{{ route('support.create') }}" class="gc-btn gc-btn--primary text-xs">{{ __('New ticket') }}</a>
             </div>
         </div>
 
         @if ($tickets->isEmpty())
             <section class="gc-panel gc-panel-body text-sm text-gc-muted">
                 <p>{{ __('You have not submitted any tickets yet.') }}</p>
-                <a href="{{ route('support.create') }}" class="gc-admin-btn gc-admin-btn--primary text-xs mt-3 inline-block">{{ __('Submit a ticket') }}</a>
+                <a href="{{ route('support.create') }}" class="gc-btn gc-btn--primary text-xs mt-3 inline-block">{{ __('Submit a ticket') }}</a>
             </section>
         @else
             <ul class="space-y-3">

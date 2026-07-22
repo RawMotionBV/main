@@ -10,11 +10,11 @@ use App\Models\GameRound;
 use App\Models\RoundPlanetAssignment;
 use App\Models\Ship;
 use App\Models\User;
-use App\Services\Economy\ResourceLedgerService;
+use App\Services\Balance\GameBalanceService;
+use App\Services\Balance\LootFormulaService;
+use App\Services\Defense\DefenseBattleContext;
+use App\Services\Defense\DefenseBattleParticipationService;
 use App\Services\War\BattleResolutionService;
-use App\Support\CombatPower;
-use App\Support\GalacticSettings;
-use App\Support\ResourceMap;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -25,7 +25,9 @@ final class FleetStrikeCombatResolutionService
         private BattleResolutionService $battleResolution,
         private FleetStrikeQueueService $strikeQueue,
         private FleetSupportCombatIntegrationService $supportIntegration,
-        private ResourceLedgerService $ledger,
+        private LootFormulaService $lootFormulas,
+        private GameBalanceService $gameBalance,
+        private DefenseBattleParticipationService $defenseParticipation,
     ) {}
 
     public function resolveByStrikeId(int $fleetStrikeId): ?FleetStrike
@@ -91,14 +93,98 @@ final class FleetStrikeCombatResolutionService
             $reinforcementMerge = $this->supportIntegration->mergeReinforcements($locked, $defender, $defenderShips);
             $defenderShips = $reinforcementMerge['defender_ships'];
 
-            $computed = $this->calculator->compute($attacker, $defender, $attackerShips, $defenderShips);
+            $defenderAssignment = RoundPlanetAssignment::query()
+                ->where('user_id', $defender->id)
+                ->where('planet_id', $locked->target_planet_id)
+                ->where('game_round_id', $locked->game_round_id)
+                ->first();
 
-            $attackerLosses = $this->applyShipLosses($attackerShips, $computed['attacker_loss_fraction']);
-            $defenderLosses = $this->applyShipLosses($defenderShips, $computed['defender_loss_fraction']);
+            $defenseContext = $defenderAssignment !== null
+                ? $this->defenseParticipation->load($defenderAssignment)
+                : DefenseBattleContext::empty();
 
+            $balanceSnapshot = $this->gameBalance->combatSnapshot();
+
+            $computed = $this->calculator->compute(
+                $attacker,
+                $defender,
+                $attackerShips,
+                $defenderShips,
+                $balanceSnapshot,
+                $defenseContext->defensePowerBonus,
+            );
+
+            $laserRetaliation = $this->defenseParticipation->laserRetaliation(
+                $defenseContext,
+                $computed['outcome'],
+                $computed['attacker_power'],
+                $balanceSnapshot,
+            );
+
+            $defenderLossFraction = $computed['defender_loss_fraction'] * (1 - $defenseContext->defenderLossReduction);
+
+            $attackerLossFraction = min(
+                1.0,
+                $computed['attacker_loss_fraction'] + $laserRetaliation['extra_attacker_loss_fraction'],
+            );
+
+            $attackerLosses = $this->applyShipLosses($attackerShips, $attackerLossFraction);
+            $defenderLosses = $this->applyShipLosses($defenderShips, $defenderLossFraction);
+
+            $incomingPlanetDamage = (int) $computed['planet_damage'];
             $loot = [];
-            if ($computed['loot_allowed']) {
-                $loot = $this->transferLoot($attacker, $defender, $round);
+            $defenseMitigationReport = [];
+            $layerWearReport = ['layer_changes' => []];
+            $defenseLayersPayload = [
+                'power_bonus' => $defenseContext->defensePowerBonus,
+                'laser_defense_power' => $defenseContext->laserDefensePower,
+                'loss_reduction' => $defenseContext->defenderLossReduction,
+                'mitigation' => [],
+                'laser_retaliation' => $laserRetaliation['report'],
+                'wear' => $layerWearReport,
+                'summary_lines' => [],
+            ];
+
+            if ($defenderAssignment !== null) {
+                $rawLoot = [];
+                if ($computed['loot_allowed']) {
+                    $rawLoot = $this->lootFormulas->computeFleetStrikeLootAmounts($defender, $round, $balanceSnapshot);
+                }
+
+                $aftermath = $this->defenseParticipation->resolveAftermath(
+                    $defenderAssignment,
+                    $defenseContext,
+                    $incomingPlanetDamage,
+                    $rawLoot,
+                    $computed['outcome'],
+                    $balanceSnapshot,
+                    $laserRetaliation['report'],
+                );
+
+                $computed['planet_damage'] = $aftermath['planet_damage'];
+                $defenseLayersPayload = $aftermath['defense_layers'];
+                $defenseMitigationReport = $defenseLayersPayload['mitigation'] ?? [];
+                $layerWearReport = $defenseLayersPayload['wear'] ?? ['layer_changes' => []];
+
+                if ($computed['loot_allowed']) {
+                    $loot = $this->lootFormulas->fleetStrikeLoot(
+                        $attacker,
+                        $defender,
+                        $round,
+                        $balanceSnapshot,
+                        $aftermath['loot'],
+                    );
+                }
+            } else {
+                $computed['planet_damage'] = $incomingPlanetDamage;
+                if ($computed['loot_allowed']) {
+                    $loot = $this->lootFormulas->fleetStrikeLoot(
+                        $attacker,
+                        $defender,
+                        $round,
+                        $balanceSnapshot,
+                    );
+                }
             }
 
             $planetDamageResult = $this->applyPlanetDamage($locked, (int) $computed['planet_damage']);
@@ -122,6 +208,12 @@ final class FleetStrikeCombatResolutionService
                 'fleet_id' => $locked->fleet_id,
                 'reinforcements' => $reinforcementMerge['contributions'],
                 'interceptions' => $this->supportIntegration->interceptionLog($locked->fresh()),
+                'balance_settings' => $balanceSnapshot,
+                'defense_layers' => array_merge($defenseLayersPayload, [
+                    'mitigation' => $defenseMitigationReport,
+                    'wear' => $layerWearReport,
+                    'laser_retaliation' => $laserRetaliation['report'],
+                ]),
             ];
 
             $battle = $locked->battle;
@@ -180,46 +272,6 @@ final class FleetStrikeCombatResolutionService
         Ship::query()->whereIn('id', $lostIds)->delete();
 
         return $lostIds;
-    }
-
-    /**
-     * @return array<string, int>
-     */
-    private function transferLoot(User $attacker, User $defender, GameRound $round): array
-    {
-        $percent = (float) GalacticSettings::get(
-            'fleet_strike.loot_wallet_percent',
-            config('galactic.war.fleet_strike.loot_wallet_percent', 0.05),
-        );
-        $caps = config('galactic.war.fleet_strike.loot_caps', [
-            'iron' => 500,
-            'electricity' => 500,
-            'credits' => 200,
-        ]);
-
-        $defenderWallet = $this->ledger->sync($defender, $round);
-        $amounts = [];
-
-        foreach (ResourceMap::fieldMap() as $resourceKey => $field) {
-            $available = (int) ($defenderWallet->{$field} ?? 0);
-            $take = (int) floor($available * $percent);
-            $cap = (int) ($caps[$resourceKey] ?? 0);
-            if ($cap > 0) {
-                $take = min($take, $cap);
-            }
-            if ($take > 0) {
-                $amounts[$resourceKey] = $take;
-            }
-        }
-
-        if ($amounts === []) {
-            return [];
-        }
-
-        $this->ledger->deduct($defender, $round, $amounts);
-        $this->ledger->credit($attacker, $round, $amounts);
-
-        return $amounts;
     }
 
     /**

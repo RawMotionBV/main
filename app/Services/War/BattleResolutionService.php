@@ -9,6 +9,7 @@ use App\Enums\FleetStrikeCombatOutcome;
 use App\Models\Battle;
 use App\Models\BattleParticipant;
 use App\Models\GameRound;
+use App\Support\GalacticSettings;
 use Illuminate\Support\Facades\DB;
 
 final class BattleResolutionService
@@ -160,6 +161,7 @@ final class BattleResolutionService
             'resolved_at' => $now,
             'balance_snapshot' => array_merge($locked->balance_snapshot ?? [], [
                 'fleet_strike' => $strikePayload,
+                'balance_settings' => $strikePayload['balance_settings'] ?? [],
             ]),
         ]);
 
@@ -189,10 +191,10 @@ final class BattleResolutionService
      */
     private function applyBattleScoring($participants, BattleWinnerSide $winner, GameRound $round, int $battleId): void
     {
-        $winPrimary = (int) config('galactic.war.battle.win_points', 50);
-        $lossPrimary = (int) config('galactic.war.battle.loss_points', -15);
-        $winSupport = (int) config('galactic.war.battle.support_win_points', 25);
-        $lossSupport = (int) config('galactic.war.battle.support_loss_points', -8);
+        $winPrimary = (int) GalacticSettings::get('war.battle.win_points', 50);
+        $lossPrimary = (int) GalacticSettings::get('war.battle.loss_points', -15);
+        $winSupport = (int) GalacticSettings::get('war.battle.support_win_points', 25);
+        $lossSupport = (int) GalacticSettings::get('war.battle.support_loss_points', -8);
 
         foreach ($participants as $participant) {
             $isAttacker = in_array($participant->role, [
@@ -222,12 +224,12 @@ final class BattleResolutionService
 
     private function rollPower(int $basePower): int
     {
-        if ((bool) config('galactic.war.battle.deterministic', false)) {
+        if ((bool) GalacticSettings::get('war.battle.deterministic', false)) {
             return $basePower;
         }
 
-        $min = (float) config('galactic.war.battle.variance_min', 0.95);
-        $max = (float) config('galactic.war.battle.variance_max', 1.05);
+        $min = (float) GalacticSettings::get('war.battle.variance_min', 0.95);
+        $max = (float) GalacticSettings::get('war.battle.variance_max', 1.05);
         $factor = random_int((int) ($min * 100), (int) ($max * 100)) / 100;
 
         return (int) round($basePower * $factor);
