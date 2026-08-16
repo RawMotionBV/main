@@ -1,0 +1,47 @@
+name: Deploy ACC
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+concurrency:
+  group: deploy-acc
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy to ACC
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Deploy to ACC
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          script_stop: true
+          script: |
+            set -e
+
+            cd /home/rawmotion/galactic-commander
+
+            echo "==> Updating repository"
+            git fetch origin main
+            git reset --hard origin/main
+
+            echo "==> Installing PHP dependencies"
+            composer install --no-dev --prefer-dist --optimize-autoloader --no-interaction
+
+            echo "==> Installing frontend dependencies"
+            npm ci
+
+            echo "==> Building frontend"
+            npm run build
+
+            echo "==> Optimizing Laravel"
+            php artisan optimize
+
+            echo "==> ACC deployment completed"
